@@ -1,0 +1,49 @@
+# Adds new public-domain books from Project Gutenberg every few days. Free on GitHub.
+# Needs these repository secrets (Settings, Secrets and variables, Actions):
+#   MONGODB_URI, S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL, OPEN_LIBRARY_CONTACT
+# Run it by hand any time from the Actions tab (Run workflow).
+name: Import books
+
+on:
+  schedule:
+    - cron: '0 3 */3 * *' # 03:00 UTC every third day
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: How many new books to add
+        default: '10'
+      topic:
+        description: Optional topic, for example romance, adventure, poetry
+        default: ''
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --omit=dev --no-audit --no-fund
+      - name: Import
+        env:
+          NODE_ENV: production
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          JWT_ACCESS_SECRET: unused-by-the-importer-but-required-by-config-00
+          JWT_REFRESH_SECRET: unused-by-the-importer-but-required-by-config-11
+          STORAGE_DRIVER: s3
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL: ${{ secrets.S3_PUBLIC_URL }}
+          OPEN_LIBRARY_CONTACT: ${{ secrets.OPEN_LIBRARY_CONTACT }}
+          LIMIT: ${{ inputs.limit || '10' }}
+          TOPIC: ${{ inputs.topic }}
+        run: |
+          if [ -n "$TOPIC" ]; then
+            npm run import:gutenberg -- --limit="$LIMIT" --topic="$TOPIC"
+          else
+            npm run import:gutenberg -- --limit="$LIMIT"
+          fi
